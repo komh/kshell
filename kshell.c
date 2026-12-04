@@ -458,6 +458,7 @@ typedef struct tagKSHELLDATA
     LONG    lOSCLen;
     BOOL    fESCGlyph;
     CHAR    szCwd[ CCHMAXPATH ];    // CWD of the shell, accessed only by PM thread
+    CHAR    szProcInfo[ CCHMAXPATH + 8 ];   // depth and name of the running process
     BOOL    fIntensity;
     BOOL    fBlinking;
     LONG    lFgColor;
@@ -643,14 +644,14 @@ VOID setTitle( HWND hwnd )
 {
     PKSHELLDATA pksd = WinQueryWindowPtr( hwnd, 0 );
     HWND hwndFrame = WinQueryWindow( hwnd, QW_PARENT );
-    CHAR szTitle[ 80 + CCHMAXPATH ];
+    CHAR szTitle[ 80 + sizeof( pksd->szCwd ) + sizeof( pksd->szProcInfo )];
     HSWITCH hsw;
     SWCNTRL swc;
 
-    snprintf( szTitle, sizeof( szTitle ), "%s%s %dx%d - %s",
+    snprintf( szTitle, sizeof( szTitle ), "%s%s %dx%d %s - %s",
               pksd->ulKShellMode == KSM_SCROLLBACK ? "Scroll Back Mode : " :
               pksd->ulKShellMode == KSM_MARKING ? "Marking Mode : " : "",
-              BASE_TITLE, m_vmi.col, m_vmi.row, pksd->szCwd );
+              BASE_TITLE, m_vmi.col, m_vmi.row, pksd->szProcInfo, pksd->szCwd );
     WinSetWindowText( WinWindowFromID( hwndFrame, FID_TITLEBAR ), szTitle );
 
     hsw = WinQuerySwitchHandle( hwndFrame, 0 );
@@ -1609,6 +1610,8 @@ MRESULT EXPENTRY windowProc( HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2 )
 
             // until CWD is reported by the shell
             strcpy( pKShellData->szCwd, m_szStartDir );
+            // until proc info is reported by viosub.dll
+            strcpy( pKShellData->szProcInfo, "[0] KShell");
 
             WinSetWindowPtr( hwnd, 0, pKShellData );
 
@@ -2339,6 +2342,19 @@ MRESULT EXPENTRY windowProc( HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2 )
             return 0;
         }
 
+        case KSHELLM_SETPROCINFO :
+        {
+            USHORT usDepth = SHORT1FROMMP( mp1 );
+            USHORT hMte = SHORT1FROMMP( mp2 );
+            CHAR szProcName[ CCHMAXPATH ];
+
+            if( DosQueryModuleName( hMte, sizeof( szProcName ), szProcName ))
+                strcpy( szProcName, "\\KShell");
+            snprintf( pKShellData->szProcInfo, sizeof( pKShellData->szProcInfo ), "[%d] %s", usDepth, strrchr( szProcName, '\\') + 1 );
+
+            setTitle( hwnd );
+            return 0;
+        }
     }
 
     return WinDefWindowProc( hwnd, msg, mp1, mp2 );
@@ -3879,6 +3895,9 @@ static VOID pipeThread( void *arg )
     USHORT usIndex;
     ULONG  cbActual;
 
+    USHORT usPrevDepth = 0;
+    USHORT hPrevMte = 0;
+
     strcpy( szSem, SEM_VIODMN_KSHELL_BASE );
     strcat( szSem, m_szPid );
 
@@ -3939,7 +3958,20 @@ static VOID pipeThread( void *arg )
 
             case VI_VIOGETMODE :
              {
+                 USHORT usDepth;
+                 USHORT hMte;
                  VIOMODEINFO vmi;
+
+                 DosRead( m_hpipeVioSub, &usDepth, sizeof( USHORT ), &cbActual );
+                 DosRead( m_hpipeVioSub, &hMte, sizeof( USHORT ), &cbActual );
+
+                 if( usDepth != usPrevDepth || hMte != hPrevMte )
+                 {
+                     usPrevDepth = usDepth;
+                     hPrevMte = hMte;
+
+                     WinPostMsg( hwnd, KSHELLM_SETPROCINFO, MPFROMLONG( usDepth ), MPFROMLONG( hMte ));
+                 }
 
                  vioGetMode( hwnd, &vmi );
 
@@ -4158,8 +4190,21 @@ static VOID pipeThread( void *arg )
 
             case VI_VIOWRTTTY :
             {
+                USHORT  usDepth;
+                USHORT  hMte;
                 USHORT  usLen;
                 PCH     pchCharStr;
+
+                DosRead( m_hpipeVioSub, &usDepth, sizeof( USHORT ), &cbActual );
+                DosRead( m_hpipeVioSub, &hMte, sizeof( USHORT ), &cbActual );
+
+                if( usDepth != usPrevDepth || hMte != hPrevMte )
+                {
+                    usPrevDepth = usDepth;
+                    hPrevMte = hMte;
+
+                    WinPostMsg( hwnd, KSHELLM_SETPROCINFO, MPFROMLONG( usDepth ), MPFROMLONG( hMte ));
+                }
 
                 DosRead( m_hpipeVioSub, &usLen, sizeof( USHORT ), &cbActual );
 
