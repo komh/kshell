@@ -41,6 +41,9 @@ static CHAR     m_achSysState[ BUF_SIZE ];
 static ULONG    m_ulSGID = ( ULONG )-1;
 static CHAR     m_szPipeName[ PIPE_KSHELL_VIOSUB_LEN ];
 
+static USHORT   m_usDepth = 0;
+static USHORT   m_hMte;
+
 static PCH      m_LVBPtr = NULL;
 static USHORT   m_LVBLen = 0;
 
@@ -55,6 +58,7 @@ ULONG APIENTRY getSGID( VOID )
 {
     PQTOPLEVEL  pQTopLevel = ( PQTOPLEVEL )m_achSysState;
     PPIB        ppib;
+    CHAR        szModName[ CCHMAXPATH ];
 
     if( m_ulSGID != ( ULONG )-1 )
         return m_ulSGID;
@@ -64,6 +68,30 @@ ULONG APIENTRY getSGID( VOID )
     DosQuerySysState( 0x01, 0, ppib->pib_ulpid, 1, pQTopLevel, BUF_SIZE );
 
     m_ulSGID = pQTopLevel->procdata->sessid;
+    m_hMte = pQTopLevel->procdata->hndmod;
+
+    DosQueryModuleName( m_hMte, sizeof( szModName ), szModName );
+    if( stricmp( strrchr( szModName, '\\') + 1, "viodmn.exe") == 0 )
+        return m_ulSGID;
+
+    m_usDepth = 1;
+    while( 1 )
+    {
+        if( pQTopLevel->procdata->ppid == 0 ||
+            DosQuerySysState( 0x01, 0, pQTopLevel->procdata->ppid, 1,
+                             pQTopLevel, BUF_SIZE ))
+        {
+            m_usDepth = 0xFFFF;
+            break;
+        }
+
+        DosQueryModuleName( pQTopLevel->procdata->hndmod, sizeof( szModName ),
+                            szModName );
+        if( stricmp( strrchr( szModName, '\\') + 1, "viodmn.exe") == 0 )
+            break;
+
+        m_usDepth++;
+    }
 
     return m_ulSGID;
 }
@@ -232,6 +260,8 @@ static ULONG vioGetMode( USHORT usIndex, PVOID pargs )
     pipeOpen( &hpipe );
 
     DosWrite( hpipe, &usIndex, sizeof( USHORT ), &cbActual );
+    DosWrite( hpipe, &m_usDepth, sizeof( USHORT ), &cbActual );
+    DosWrite( hpipe, &m_hMte, sizeof( USHORT ), &cbActual );
 
     DosRead( hpipe, p->pvmi, sizeof( VIOMODEINFO ), &cbActual );
 
@@ -646,6 +676,8 @@ static VOID sendTTY( USHORT usIndex, PCH pch, USHORT usLen )
     pipeOpen( &hpipe );
 
     DosWrite( hpipe, &usIndex, sizeof( USHORT ), &cbActual );
+    DosWrite( hpipe, &m_usDepth, sizeof( USHORT ), &cbActual );
+    DosWrite( hpipe, &m_hMte, sizeof( USHORT ), &cbActual );
     DosWrite( hpipe, &usLen, sizeof( USHORT ), &cbActual );
     DosWrite( hpipe, pch, usLen, &cbActual );
 
