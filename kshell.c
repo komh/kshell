@@ -3957,30 +3957,30 @@ static VOID pipeThread( void *arg )
             }
 
             case VI_VIOGETMODE :
-             {
-                 USHORT usDepth;
-                 USHORT hMte;
-                 VIOMODEINFO vmi;
+            {
+                USHORT usDepth;
+                USHORT hMte;
+                VIOMODEINFO vmi;
 
-                 DosRead( m_hpipeVioSub, &usDepth, sizeof( USHORT ), &cbActual );
-                 DosRead( m_hpipeVioSub, &hMte, sizeof( USHORT ), &cbActual );
+                DosRead( m_hpipeVioSub, &usDepth, sizeof( USHORT ), &cbActual );
+                DosRead( m_hpipeVioSub, &hMte, sizeof( USHORT ), &cbActual );
 
-                 if( usDepth != usPrevDepth || hMte != hPrevMte )
-                 {
-                     usPrevDepth = usDepth;
-                     hPrevMte = hMte;
+                if( usDepth != usPrevDepth || hMte != hPrevMte )
+                {
+                    usPrevDepth = usDepth;
+                    hPrevMte = hMte;
 
-                     WinPostMsg( hwnd, KSHELLM_SETPROCINFO, MPFROMLONG( usDepth ), MPFROMLONG( hMte ));
-                 }
+                    WinPostMsg( hwnd, KSHELLM_SETPROCINFO, MPFROMLONG( usDepth ), MPFROMLONG( hMte ));
+                }
 
-                 vioGetMode( hwnd, &vmi );
+                vioGetMode( hwnd, &vmi );
 
-                 DosWrite( m_hpipeVioSub, &vmi, sizeof( VIOMODEINFO ), &cbActual );
+                DosWrite( m_hpipeVioSub, &vmi, sizeof( VIOMODEINFO ), &cbActual );
 
-                 // Read ACK
-                 DosRead( m_hpipeVioSub, &cbActual, sizeof( USHORT ), &cbActual );
-                 break;
-             }
+                // Read ACK
+                DosRead( m_hpipeVioSub, &cbActual, sizeof( USHORT ), &cbActual );
+                break;
+            }
 
             case VI_VIOSHOWBUF :
             {
