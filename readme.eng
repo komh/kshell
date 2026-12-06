@@ -1,4 +1,4 @@
-                             KShell v1.0.0
+                             KShell v1.1.0
                             ---------------
                             
 1. Introduction
@@ -85,6 +85,11 @@ ArcaOS v5.1.0GA.
   Ctrl+Shift+Down : Scroll down by a line in scroll-back mode
   Ctrl+Shift+PgUp : Scroll up by a page in scroll-back mode
   Ctrl+Shift+PgDn : Scroll down by a page in scroll-back mode
+
+  Ctrl+Shift+N : Launch a new instance of KShell
+  
+  Ctrl+Shift+Insert : Copy from clipboard
+  Ctrl+Shift+V      : Copy from clipboard
   
 8. Limits/Known bugs
 --------------------
@@ -92,24 +97,59 @@ ArcaOS v5.1.0GA.
   - Only support keyboard input and VIO output. So mouse is not supported.
 
   - Ctrl-P, and so on are not supported.
+
+8-1. When CPU load is high at start up on FT2LIB mode
+-----------------------------------------------------
+
+  - Cause
+    This occurs when FT2LIB is loaded for the first time, and is the problem 
+    of FT2LIB itself. When installing FT2LIB, FT2LIB is appended to
+    [HINI_USER_PROFILE] - [SYS_DLLS] - [LoadPerProcess] automatically, but 
+    if users remove it manually, this occurs.
   
-  - With Q.EXE, Shift-Arrow Keys does not work.
-  
-  - On FT2LIB mode, width of font can be too wide.
-  
-  - On FT2LIB mode, CPU load is high on startup.
-  
-  - 4OS2 crashes when changing a code page with CHCP command.
-  
+  - Solution
+    1. Launch regedit2.exe
+    2. Select [HINI_USER_PROFILE] - [SYS_DLLS]
+    3. Enter or double-click after selecting [LoadPerProcess] in a right window
+    4. Append 'FT2LIB' to the entry field for [Data](Except apostrphe)
+    
+  - Side effects
+    Because FT2LIB is loaded on WPS start, WPS starts a little lately. This is 
+    the same as when installed FT2LIB.
+
 9. TODOs...
 -----------
 
   - Support mouse
   
-  - Support special key combination such as Ctrl-P.
-  
 10. History
 ---------------
+
+  - v1.1.0 ( 2026/12/06 )
+    .kshell: Added MIN/MAX button support
+    .kshell: Added Ctrl+Shift+N to launch a new instace of KShell in CWD
+    .kshell: Added Ctrl+Shift+Insert and Ctrl+Shift+V to copy from clipboard
+    .kshell: Added to show a currently running program and CWD on a title bar 
+             and in a window list
+    .kshell: Changed to preserve the first line of wrapped lines not the 
+             cursor line when resizing a window
+    .kshell: Remote URLs of [git remote -v] are not shown. Fixed
+    .kshell: Pressing ESC does not cancel the dragging on marking mode. Fixed
+    .kshell: Attr of empty spaces are not preserved when resizing. Fixed
+    .kshell: Width and location of a font is not calculated correctly. Fixed
+    .kshell: Line continuation is marked at wrong line. Fixed
+    .kshell: Crash when widening a window. Fixed
+    .kshell: Cursor is located incorrectly when widening a window. Fixed
+    .kshell: Crash if pressing back-space at first column. Fixed
+    .kshell: Line end is not detected correctly when a middle of line is 
+             empty. Fixed
+    .kshell: Pass wrong length of cells to VioWrtCellStr(). Fixed
+    .kshell: DBCS fonts are shown incorrectly on FT2LIB mode. Issue #6. Fixed
+    .kshell: Pressing Ctrl, Alt, Shift terminates scroll-back mode. Fixed
+    .viosub: Pipe handle is not closed in vioGetBuf(). Fixed
+    .viosub: Crash if CHCP command on 4OS2 is executed. Issue #5. Fixed
+    .viodmn: Shift+Arrow keys do not work with Q.EXE. Issue #4. Fixed
+    .kshell: Ctrl+Shift+Pad Up, Down on some keyboard do not work. Fixed
 
   - v1.0.0 ( 2026/11/04 )
     .viodmn: Support Ctrl-S key combination
