@@ -43,5 +43,8 @@
 #define KSHELLM_SETMODE     ( WM_USER + 2 )
 #define KSHELLM_SETCWD      ( WM_USER + 3 )
 #define KSHELLM_SETPROCINFO ( WM_USER + 4 )
+#define KSHELLM_UPDATEWINDOW    ( WM_USER + 5 )
+#define KSHELLM_SCROLLWINDOW    ( WM_USER + 6 )
+#define KSHELLM_SETCURSOR       ( WM_USER + 7 )
 
 #endif

@@ -116,6 +116,16 @@ static PLONG    m_alXInc;
 static ULONG    m_ulSGID = ( ULONG )-1;
 static HPIPE    m_hpipeVioSub = NULLHANDLE;
 static TID      m_tidPipeThread = 0;
+static HAB      m_hab = NULLHANDLE;
+
+// parameters of KSHELLM_SCROLLWINDOW
+typedef struct _SCROLLWINDOWPARAM
+{
+    LONG    lDx;
+    LONG    lDy;
+    BOOL    fRect;
+    RECTL   rcl;
+} SCROLLWINDOWPARAM, *PSCROLLWINDOWPARAM;
 
 // Code inserted at the beginning of PROMPT. viosub sends ESC]7;CWD ESC\ (ST)
 // after ESC]7;ESC\ (ST). ESC[s and ESC[u hide ]7;\ on the other ANSI
@@ -325,6 +335,7 @@ int main( int argc, char *argv[])
     memcpy( &m_ulSGID, m_pVioBuf, sizeof( ULONG ));
 
     hab = WinInitialize( 0 );
+    m_hab = hab;
 
     hmq = WinCreateMsgQueue( hab, 0);
 
@@ -2342,6 +2353,24 @@ MRESULT EXPENTRY windowProc( HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2 )
             return 0;
         }
 
+        case KSHELLM_UPDATEWINDOW :
+        {
+            updateWindow( hwnd, ( PRECTL )PVOIDFROMMP( mp1 ));
+            return 0;
+        }
+
+        case KSHELLM_SCROLLWINDOW :
+        {
+            PSCROLLWINDOWPARAM pswp = PVOIDFROMMP( mp1 );
+
+            scrollWindow( hwnd, pswp->lDx, pswp->lDy, pswp->fRect ? &pswp->rcl : NULL );
+            return 0;
+        }
+
+        case KSHELLM_SETCURSOR :
+            setCursor( hwnd, ( BOOL )LONGFROMMP( mp1 ));
+            return 0;
+
         case KSHELLM_SETPROCINFO :
         {
             USHORT usDepth = SHORT1FROMMP( mp1 );
@@ -2815,6 +2844,34 @@ VOID waitVioDmn( VOID )
 #define isFullRect( tr, lc, br, rc ) ((( tr ) == 0 ) && (( lc ) == 0 ) && \
                                       (( br ) == m_vmi.row - 1 ) && (( rc ) == m_vmi.col -1 ))
 
+// The functions below are called by the pipe thread. Let the PM thread draw
+// the window. ft2lib holds its global mutex while it waits for a PM lock, so
+// drawing from both of the threads deadlocks on SMP. WinSendMsg() waits for
+// the drawing, so the buffer is not changed until it is drawn.
+
+static VOID sendUpdateWindow( HWND hwnd, PRECTL prcl )
+{
+    WinSendMsg( hwnd, KSHELLM_UPDATEWINDOW, MPFROMP( prcl ), 0 );
+}
+
+static VOID sendScrollWindow( HWND hwnd, LONG lDx, LONG lDy, PRECTL prcl )
+{
+    SCROLLWINDOWPARAM swp;
+
+    swp.lDx = lDx;
+    swp.lDy = lDy;
+    swp.fRect = prcl != NULL;
+    if( prcl )
+        swp.rcl = *prcl;
+
+    WinSendMsg( hwnd, KSHELLM_SCROLLWINDOW, MPFROMP( &swp ), 0 );
+}
+
+static VOID sendSetCursor( HWND hwnd, BOOL fCreate )
+{
+    WinSendMsg( hwnd, KSHELLM_SETCURSOR, MPFROMLONG( fCreate ), 0 );
+}
+
 static VOID vioGetBuf( HWND hwnd, PPVOID LVBPtr, PUSHORT pusLen )
 {
     PKSHELLDATA pKShellData = WinQueryWindowPtr( hwnd, 0 );
@@ -2877,7 +2934,7 @@ static VOID vioShowBuf( HWND hwnd, USHORT usOfs, USHORT usLen )
             rcl.xRight = min( usCol + usLen, m_vmi.col ) - 1;
             usLen -= rcl.xRight - rcl.xLeft + 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
 
             usCol = 0;
         }
@@ -2892,7 +2949,7 @@ static VOID vioSetCurPos( HWND hwnd, USHORT usRow, USHORT usCol )
     pKShellData->y = usRow;
 
     if( pKShellData->ulKShellMode == KSM_NORMAL )
-        setCursor( hwnd, TRUE );
+        sendSetCursor( hwnd, TRUE );
 }
 
 static VOID vioSetCurType( HWND hwnd, PVIOCURSORINFO pvci )
@@ -2916,7 +2973,7 @@ static VOID vioSetCurType( HWND hwnd, PVIOCURSORINFO pvci )
     memcpy( &pKShellData->ci, pvci, sizeof( VIOCURSORINFO ));
 
     if( pKShellData->ulKShellMode == KSM_NORMAL )
-        setCursor( hwnd, TRUE );
+        sendSetCursor( hwnd, TRUE );
 }
 
 static VOID vioSetMode( HWND hwnd, PVIOMODEINFO pvmi )
@@ -3004,7 +3061,7 @@ static VOID vioWrtNChar( HWND hwnd, CHAR ch, USHORT usTimes, USHORT usRow, USHOR
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         usCol = 0;
@@ -3034,7 +3091,7 @@ static VOID vioWrtNAttr( HWND hwnd, BYTE bAttr, USHORT usTimes, USHORT usRow, US
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         usCol = 0;
@@ -3064,7 +3121,7 @@ static VOID vioWrtNCell( HWND hwnd, USHORT usCell, USHORT usTimes, USHORT usRow,
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         usCol = 0;
@@ -3093,7 +3150,7 @@ static VOID vioWrtCharStr( HWND hwnd, PCH pch, USHORT usLen, USHORT usRow, USHOR
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         usCol = 0;
@@ -3122,7 +3179,7 @@ static VOID vioWrtCharStrAtt( HWND hwnd, PCH pch, USHORT usLen, USHORT usRow, US
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         usCol = 0;
@@ -3152,7 +3209,7 @@ static VOID vioWrtCellStr( HWND hwnd, PUSHORT pusCell, USHORT usLen, USHORT usRo
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         usCol = 0;
@@ -3218,11 +3275,11 @@ static VOID vioScrollUp( HWND hwnd, USHORT usTopRow, USHORT usLeftCol, USHORT us
         rcl.yTop = usTopRow;
         convertVio2Win( &rcl );
 
-        setCursor( hwnd, FALSE );
+        sendSetCursor( hwnd, FALSE );
 
-        scrollWindow( hwnd, 0, usLines * m_lCharHeight, &rcl );
+        sendScrollWindow( hwnd, 0, usLines * m_lCharHeight, &rcl );
 
-        setCursor( hwnd, TRUE );
+        sendSetCursor( hwnd, TRUE );
     }
 
 }
@@ -3294,11 +3351,11 @@ static VOID vioScrollDn( HWND hwnd, USHORT usTopRow, USHORT usLeftCol, USHORT us
         rcl.yTop = usTopRow;
         convertVio2Win( &rcl );
 
-        setCursor( hwnd, FALSE );
+        sendSetCursor( hwnd, FALSE );
 
-        scrollWindow( hwnd, 0, -usLines * m_lCharHeight, &rcl );
+        sendScrollWindow( hwnd, 0, -usLines * m_lCharHeight, &rcl );
 
-        setCursor( hwnd, TRUE );
+        sendSetCursor( hwnd, TRUE );
     }
 }
 
@@ -3369,11 +3426,11 @@ static VOID vioScrollLf( HWND hwnd, USHORT usTopRow, USHORT usLeftCol, USHORT us
         rcl.yTop = usTopRow;
         convertVio2Win( &rcl );
 
-        setCursor( hwnd, FALSE );
+        sendSetCursor( hwnd, FALSE );
 
-        scrollWindow( hwnd, X_Vio2Win( usLeftCol ) - X_Vio2Win( usLeftCol + usCols ), 0, &rcl );
+        sendScrollWindow( hwnd, X_Vio2Win( usLeftCol ) - X_Vio2Win( usLeftCol + usCols ), 0, &rcl );
 
-        setCursor( hwnd, TRUE );
+        sendSetCursor( hwnd, TRUE );
     }
 
 }
@@ -3445,11 +3502,11 @@ static VOID vioScrollRt( HWND hwnd, USHORT usTopRow, USHORT usLeftCol, USHORT us
         rcl.yTop = usTopRow;
         convertVio2Win( &rcl );
 
-        setCursor( hwnd, FALSE );
+        sendSetCursor( hwnd, FALSE );
 
-        scrollWindow( hwnd, X_Vio2Win( usRightCol + 1 ) - X_Vio2Win( usRightCol + 1 - usCols ), 0, &rcl );
+        sendScrollWindow( hwnd, X_Vio2Win( usRightCol + 1 ) - X_Vio2Win( usRightCol + 1 - usCols ), 0, &rcl );
 
-        setCursor( hwnd, TRUE );
+        sendSetCursor( hwnd, TRUE );
     }
 
 }
@@ -3830,7 +3887,7 @@ static VOID vioWrtTTY( HWND hwnd, PCH pch, USHORT usLen )
             rcl.yBottom = rcl.yTop = y;
             rcl.xRight = x - 1;
             convertVio2Win( &rcl );
-            updateWindow( hwnd, &rcl );
+            sendUpdateWindow( hwnd, &rcl );
         }
 
         switch( chControl )
@@ -3897,6 +3954,13 @@ static VOID pipeThread( void *arg )
 
     USHORT usPrevDepth = 0;
     USHORT hPrevMte = 0;
+
+    HAB hab;
+    HMQ hmq;
+
+    // WinSendMsg() needs a message queue
+    hab = WinInitialize( 0 );
+    hmq = WinCreateMsgQueue( hab, 0 );
 
     strcpy( szSem, SEM_VIODMN_KSHELL_BASE );
     strcat( szSem, m_szPid );
@@ -4333,6 +4397,9 @@ static VOID pipeThread( void *arg )
     } while( usIndex != ( USHORT )-1 );
 
     WinPostMsg( hwnd, WM_QUIT, 0, 0 );
+
+    WinDestroyMsgQueue( hmq );
+    WinTerminate( hab );
 }
 
 VOID initPipeThreadForVioSub( HWND hwnd )
@@ -4355,9 +4422,19 @@ VOID initPipeThreadForVioSub( HWND hwnd )
 
 VOID donePipeThreadForVioSub( VOID )
 {
+    QMSG qm;
+    ULONG rc;
+
     callVioDmn( MSG_QUIT );
 
-    while( DosWaitThread( &m_tidPipeThread, DCWW_WAIT ) == ERROR_INTERRUPT );
+    // The pipe thread may be sending a message to the PM thread. Process
+    // the sent messages while waiting for it.
+    while(( rc = DosWaitThread( &m_tidPipeThread, DCWW_NOWAIT )) == ERROR_THREAD_NOT_TERMINATED ||
+          rc == ERROR_INTERRUPT )
+    {
+        WinPeekMsg( m_hab, &qm, NULLHANDLE, 0, 0, PM_NOREMOVE );
+        DosSleep( 1 );
+    }
 
     DosClose( m_hpipeVioSub );
 }
