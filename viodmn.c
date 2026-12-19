@@ -17,12 +17,20 @@
 #ifdef DEBUG
 #include <time.h>
 
+static char szLogName[] = "_:\\viodmn.log";
+
 #define dprintf( ... ) \
 {\
     time_t t; \
     struct tm tm; \
     FILE *fp;\
-    fp = fopen("viodmn.log", "at");\
+    if( szLogName[ 0 ] == '_') \
+    { \
+        ULONG ulDrv; \
+        DosQuerySysInfo( QSV_BOOT_DRIVE, QSV_BOOT_DRIVE, &ulDrv, sizeof( ulDrv )); \
+        szLogName[ 0 ] = 'A' - 1 + ulDrv; \
+    } \
+    fp = fopen(szLogName, "at");\
     time( &t ); \
     tm = *localtime( &t ); \
     fprintf( fp, "%04d-%02d-%02d %02d:%02d:%02d ", \

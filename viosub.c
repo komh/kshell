@@ -16,12 +16,20 @@
 #include <stdio.h>
 #include <time.h>
 
+static char szLogName[] = "_:\\viosub.log";
+
 #define dprintf( ... ) \
 {\
     time_t t; \
     struct tm tm; \
     FILE *fp;\
-    fp = fopen("viosub.log", "at");\
+    if( szLogName[ 0 ] == '_') \
+    { \
+        ULONG ulDrv; \
+        DosQuerySysInfo( QSV_BOOT_DRIVE, QSV_BOOT_DRIVE, &ulDrv, sizeof( ulDrv )); \
+        szLogName[ 0 ] = 'A' - 1 + ulDrv; \
+    } \
+    fp = fopen(szLogName, "at");\
     time( &t ); \
     tm = *localtime( &t ); \
     fprintf( fp, "%04d-%02d-%02d %02d:%02d:%02d ", \
