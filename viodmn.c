@@ -194,6 +194,7 @@ static MONOUT m_monOut;
 
 static HPIPE m_hpipe = NULLHANDLE;
 static char  m_szMemName[ MEM_KSHELL_VIOBUF_LEN ];
+static PVOID m_pVioBuf = NULL;
 
 static char  m_szPipeName[ PIPE_VIODMN_LEN ];
 
@@ -361,6 +362,8 @@ void init( PSZ pszPid )
 
     DosCreateEventSem( szSemKShell, &m_hevKShell, DC_SEM_SHARED, 0 );
 
+    DosGetNamedSharedMem( &m_pVioBuf, m_szMemName, fGETNMSHR );
+
     // this should be the last line of init() because pipeThread() posts event
     // semaphore to KShell for the end of initialization.
     m_tid_pipe = _beginthread( pipeThread, NULL, 32768, pszPid );
@@ -369,6 +372,8 @@ void init( PSZ pszPid )
 void done( void )
 {
     KEYPACKET keyPacket;
+
+    DosFreeMem( m_pVioBuf );
 
     DosCloseEventSem( m_hevKShell );
 
@@ -494,11 +499,7 @@ void getCurInfo( void )
     USHORT  usRow;
     USHORT  usCol;
     VIOCURSORINFO   ci;
-    PVOID   pKBufBase;
-    PCHAR   pKBuf;
-
-    DosGetNamedSharedMem( &pKBufBase, m_szMemName, fGETNMSHR );
-    pKBuf = pKBufBase;
+    PCHAR   pKBuf = m_pVioBuf;
 
     VioGetCurPos( &usRow, &usCol, 0 );
     VioGetCurType( &ci, 0 );
@@ -511,31 +512,21 @@ void getCurInfo( void )
 
     memcpy( pKBuf, &ci, sizeof( ci ));
     pKBuf += sizeof( ci );
-
-    DosFreeMem( pKBufBase );
 }
 
 void getVioInfo( void )
 {
-    PUSHORT       pKBuf;
-
-    DosGetNamedSharedMem(( PVOID )&pKBuf, m_szMemName, fGETNMSHR );
+    PUSHORT pKBuf = m_pVioBuf;
 
     *pKBuf = sizeof( VIOMODEINFO );
     VioGetMode(( PVIOMODEINFO )pKBuf, 0 );
-
-    DosFreeMem( pKBuf );
 }
 
 void getSGID( void )
 {
-    PULONG  pKBuf;
-
-    DosGetNamedSharedMem(( PVOID )&pKBuf, m_szMemName, fGETNMSHR );
+    PULONG  pKBuf = m_pVioBuf;
 
     *pKBuf = m_ulSGID;
-
-    DosFreeMem( pKBuf );
 }
 
 static BYTE m_abPMScanToVio[256][ 4 ] =
@@ -801,8 +792,7 @@ static BYTE m_abPMScanToVio[256][ 4 ] =
 
 void makeKeyEvent( void )
 {
-    PVOID       pmpBase;
-    PULONG      pmp;
+    PULONG      pmp = m_pVioBuf;
     ULONG       mp1;
     ULONG       mp2;
     USHORT      fsFlags;
@@ -814,15 +804,10 @@ void makeKeyEvent( void )
     BYTE        abPhysKbdState[ 256 ];
     KEYPACKET   keyPacket;
 
-    DosGetNamedSharedMem( &pmpBase, m_szMemName, fGETNMSHR );
-
-    pmp = pmpBase;
     mp1 = *pmp++;
     mp2 = *pmp++;
     memcpy( abKbdState, pmp, sizeof( abKbdState ));
     memcpy( abPhysKbdState, (( PBYTE )pmp ) + sizeof( abKbdState ), sizeof( abPhysKbdState ));
-
-    DosFreeMem( pmpBase );
 
     fsFlags = SHORT1FROMMP( mp1 );
     uchRepeat = CHAR3FROMMP( mp1 );
