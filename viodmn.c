@@ -356,12 +356,14 @@ void init( PSZ pszPid )
                     MSG_PIPE_SIZE,
                     0 );
 
-    m_tid_pipe = _beginthread( pipeThread, NULL, 32768, pszPid );
-
     strcpy( szSemKShell, SEM_VIODMN_KSHELL_BASE );
     strcat( szSemKShell, pszPid );
 
     DosCreateEventSem( szSemKShell, &m_hevKShell, DC_SEM_SHARED, 0 );
+
+    // this should be the last line of init() because pipeThread() posts event
+    // semaphore to KShell for the end of initialization.
+    m_tid_pipe = _beginthread( pipeThread, NULL, 32768, pszPid );
 }
 
 void done( void )
