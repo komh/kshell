@@ -3578,12 +3578,13 @@ static VOID vioWrtTTY( HWND hwnd, PCH pch, USHORT usLen )
     PUSHORT pBuf;
     int     x, y;
     int     xStart;
+    int     nSpaces = 0;    // remaining spaces of a tab
     CHAR    chControl;
     RECTL   rcl;
 
     x = pKShellData->x;
     y = pKShellData->y;
-    while( usLen > 0 )
+    while( usLen > 0 || nSpaces > 0 )
     {
         if( pKShellData->fESC )
         {
@@ -3828,8 +3829,21 @@ static VOID vioWrtTTY( HWND hwnd, PCH pch, USHORT usLen )
         xStart = x;
         chControl = 0;
 
-        while( x < m_vmi.col && ( usLen > 0 || pKShellData->fESCGlyph ))
+        while( x < m_vmi.col &&
+               ( usLen > 0 || nSpaces > 0 || pKShellData->fESCGlyph ))
         {
+            // Like VIO, spaces of a tab continue on the next line
+            if( nSpaces > 0 )
+            {
+                nSpaces--;
+
+                *pBuf = MAKECELL( 0x20, pKShellData );
+
+                x++;
+                pBuf++;
+                continue;
+            }
+
             // ESC not followed by OSC in non-ANSI mode
             if( pKShellData->fESCGlyph )
             {
@@ -3853,21 +3867,11 @@ static VOID vioWrtTTY( HWND hwnd, PCH pch, USHORT usLen )
                     break;
 
                 case '\t':  // Horizontal tab
-                {
-                    INT nextStop = ( x + 8 ) & ~7;  // 8-char width aligned
+                    nSpaces = 8 - ( x & 7 );    // 8-char width aligned
 
-                    chControl = *pch;
-
-                    while( x < nextStop )
-                    {
-                        *pBuf = MAKECELL( 0x20, pKShellData );
-
-                        pBuf++;
-                        x++;
-                    }
-
-                    break;
-                }
+                    pch++;
+                    usLen--;
+                    continue;
 
                 default:
                     *pBuf = MAKECELL( *pch, pKShellData );
@@ -3876,12 +3880,6 @@ static VOID vioWrtTTY( HWND hwnd, PCH pch, USHORT usLen )
 
             pch++;
             usLen--;
-
-            if( chControl == '\t')
-            {
-                chControl = 0;
-                continue;
-            }
 
             if( chControl )
                 break;
