@@ -1091,13 +1091,22 @@ void packetWrite( PKEYPACKET pkp )
 
 void packetThread( void *arg )
 {
-    KEYPACKET keyPacket;
+    KEYPACKET keyPacket, monPacket;
+    USHORT    usLen;
 
     for(;;)
     {
         packetRead( &keyPacket );
         if( keyPacket.monFlag == ( USHORT )-1 )
             break;
+
+        // Flush monitor packets before writing our packet because if a monitor
+        // ahead of us is closed before we read the packet it passed, the packet
+        // remains in our buffer. Then DosMonRead() with MON_WAIT is not woken up
+        // any more because the kernel wakes it up only if the buffer was empty
+        while( usLen = sizeof( monPacket ),
+               DosMonRead(( PBYTE )&m_monIn, MON_NOWAIT, ( PBYTE )&monPacket, &usLen ) == 0 )
+            DosMonWrite(( PBYTE )&m_monOut, ( PBYTE )&monPacket, usLen );
 
         // Keep the shift state of the keyboard device driver in sync with
         // the injected key, so that KbdGetStatus() returns the same state
