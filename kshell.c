@@ -4418,7 +4418,7 @@ VOID initPipeThreadForVioSub( HWND hwnd )
 
     DosCreateNPipe( szName,
                     &m_hpipeVioSub,
-                    NP_ACCESS_DUPLEX,
+                    NP_ACCESS_DUPLEX | NP_NOINHERIT,
                     NP_WAIT | NP_TYPE_MESSAGE | NP_READMODE_MESSAGE | 0x01,
                     32768,
                     32768,

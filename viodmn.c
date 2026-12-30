@@ -325,7 +325,8 @@ void init( PSZ pszPid )
     // to set the shift state of the keyboard device driver
     if( DosOpen( "KBD$", &m_hkbd, &ulAction, 0, 0,
                  OPEN_ACTION_OPEN_IF_EXISTS,
-                 OPEN_ACCESS_READWRITE | OPEN_SHARE_DENYNONE, NULL ))
+                 OPEN_ACCESS_READWRITE | OPEN_SHARE_DENYNONE |
+                 OPEN_FLAGS_NOINHERIT, NULL ))
         m_hkbd = NULLHANDLE;
 
     DosMonOpen( "KBD$", &m_hmon );
@@ -351,7 +352,7 @@ void init( PSZ pszPid )
 
     DosCreateNPipe( m_szPipeName,
                     &m_hpipe,
-                    NP_ACCESS_DUPLEX,
+                    NP_ACCESS_DUPLEX | NP_NOINHERIT,
                     NP_WAIT | NP_TYPE_MESSAGE | NP_READMODE_MESSAGE | 0x01,
                     MSG_PIPE_SIZE,
                     MSG_PIPE_SIZE,
@@ -1052,7 +1053,7 @@ void termVioSubPipeThread( void )
         rc = DosOpen( m_szVioSubPipeName, &hpipe, &ulAction, 0, 0,
                       OPEN_ACTION_OPEN_IF_EXISTS,
                       OPEN_ACCESS_READWRITE | OPEN_SHARE_DENYREADWRITE |
-                      OPEN_FLAGS_FAIL_ON_ERROR,
+                      OPEN_FLAGS_FAIL_ON_ERROR | OPEN_FLAGS_NOINHERIT,
                       NULL );
         if( rc == ERROR_PIPE_BUSY )
             while( DosWaitNPipe( m_szVioSubPipeName, -1 ) == ERROR_INTERRUPT );

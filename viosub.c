@@ -114,7 +114,7 @@ static VOID pipeOpen( HPIPE *phpipe )
         rc = DosOpen( m_szPipeName, phpipe, &ulAction, 0, 0,
                       OPEN_ACTION_OPEN_IF_EXISTS,
                       OPEN_ACCESS_READWRITE | OPEN_SHARE_DENYREADWRITE |
-                      OPEN_FLAGS_FAIL_ON_ERROR,
+                      OPEN_FLAGS_FAIL_ON_ERROR | OPEN_FLAGS_NOINHERIT,
                       NULL );
         if( rc == ERROR_PIPE_BUSY )
             while( DosWaitNPipe( m_szPipeName, -1 ) == ERROR_INTERRUPT );
